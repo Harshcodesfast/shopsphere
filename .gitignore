@@ -1,0 +1,60 @@
+
+# ==============================
+# Environment variables and secrets
+# ==============================
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+
+# ==============================
+# Java / Maven
+# ==============================
+**/target/
+**/build/
+
+# ==============================
+# IDE files
+# ==============================
+.classpath
+.project
+.factorypath
+.settings/
+.sts4-cache/
+.springBeans
+.apt_generated/
+.idea/
+*.iml
+*.ipr
+*.iws
+.vscode/
+
+# ==============================
+# Logs
+# ==============================
+*.log
+logs/
+
+# ==============================
+# OS files
+# ==============================
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ==============================
+# Local configuration
+# ==============================
+**/application-local.properties
+**/application-local.yml
+**/application-local.yaml
+
+# ==============================
+# Private keys and certificates
+# ==============================
+*.pem
+*.key
+*.p12
+*.jks

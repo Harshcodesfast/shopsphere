@@ -1,0 +1,175 @@
+
+services:
+
+  # =====================================
+  # MySQL Database
+  # =====================================
+  mysql:
+    image: mysql:8.4
+    container_name: shopsphere-mysql
+    restart: unless-stopped
+
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?Missing MYSQL_ROOT_PASSWORD}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?Missing USER_DB_PASSWORD}
+      PRODUCT_DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?Missing PRODUCT_DB_PASSWORD}
+      ORDER_DB_PASSWORD: ${ORDER_DB_PASSWORD:?Missing ORDER_DB_PASSWORD}
+
+    volumes:
+      - shopsphere_mysql_data:/var/lib/mysql
+      - ./infrastructure/mysql/init:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - 'mysqladmin ping -h 127.0.0.1 -uroot -p"$${MYSQL_ROOT_PASSWORD}" --silent'
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+    networks:
+      - shopsphere-network
+
+  # =====================================
+  # User Service
+  # =====================================
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+
+    image: shopsphere-user-service:latest
+    container_name: shopsphere-user-service
+    restart: unless-stopped
+
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/ecommerce_user
+      DB_USERNAME: shopsphere_user
+      DB_PASSWORD: ${USER_DB_PASSWORD:?Missing USER_DB_PASSWORD}
+
+      JWT_SECRET: ${JWT_SECRET:?Missing JWT_SECRET}
+
+      GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:?Missing GOOGLE_CLIENT_ID}
+      GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:?Missing GOOGLE_CLIENT_SECRET}
+
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+    expose:
+      - "8081"
+
+    networks:
+      - shopsphere-network
+
+  # =====================================
+  # Product Service
+  # =====================================
+  product-service:
+    build:
+      context: ./product-service
+      dockerfile: Dockerfile
+
+    image: shopsphere-product-service:latest
+    container_name: shopsphere-product-service
+    restart: unless-stopped
+
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/product_db
+      DB_USERNAME: shopsphere_product
+      DB_PASSWORD: ${PRODUCT_DB_PASSWORD:?Missing PRODUCT_DB_PASSWORD}
+
+      JWT_SECRET: ${JWT_SECRET:?Missing JWT_SECRET}
+
+      SILO_ENDPOINT: ${SILO_ENDPOINT:?Missing SILO_ENDPOINT}
+      SILO_REGION: ${SILO_REGION:-auto}
+      SILO_BUCKET: ${SILO_BUCKET:-shopsphere-products}
+      SILO_ACCESS_KEY: ${SILO_ACCESS_KEY:?Missing SILO_ACCESS_KEY}
+      SILO_SECRET_KEY: ${SILO_SECRET_KEY:?Missing SILO_SECRET_KEY}
+
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Missing INTERNAL_SERVICE_API_KEY}
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+
+    expose:
+      - "8082"
+
+    networks:
+      - shopsphere-network
+
+  # =====================================
+  # Order Service
+  # =====================================
+  order-service:
+    build:
+      context: ./order-service
+      dockerfile: Dockerfile
+
+    image: shopsphere-order-service:latest
+    container_name: shopsphere-order-service
+    restart: unless-stopped
+
+    environment:
+      DB_URL: jdbc:mysql://mysql:3306/order_db
+      DB_USERNAME: shopsphere_order
+      DB_PASSWORD: ${ORDER_DB_PASSWORD:?Missing ORDER_DB_PASSWORD}
+
+      JWT_SECRET: ${JWT_SECRET:?Missing JWT_SECRET}
+      INTERNAL_SERVICE_API_KEY: ${INTERNAL_SERVICE_API_KEY:?Missing INTERNAL_SERVICE_API_KEY}
+
+      PRODUCT_SERVICE_URL: http://product-service:8082
+
+    depends_on:
+      mysql:
+        condition: service_healthy
+      product-service:
+        condition: service_started
+
+    expose:
+      - "8083"
+
+    networks:
+      - shopsphere-network
+
+  # =====================================
+  # Nginx Reverse Proxy
+  # =====================================
+  nginx:
+    image: nginx:1.28-alpine
+    container_name: shopsphere-nginx
+    restart: unless-stopped
+
+    ports:
+      - "80:80"
+
+    volumes:
+      - ./infrastructure/nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+
+    depends_on:
+      user-service:
+        condition: service_started
+      product-service:
+        condition: service_started
+      order-service:
+        condition: service_started
+
+    networks:
+      - shopsphere-network
+
+# =====================================
+# Persistent Storage
+# =====================================
+volumes:
+  shopsphere_mysql_data:
+
+# =====================================
+# Private Application Network
+# =====================================
+networks:
+  shopsphere-network:
+    driver: bridge
